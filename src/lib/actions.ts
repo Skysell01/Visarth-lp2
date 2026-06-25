@@ -71,6 +71,16 @@ export const submitLead = createServerFn({ method: "POST" })
 
     if (GOOGLE_SHEET_WEBHOOK) {
       try {
+        console.log("[SHEETS] Sending lead to webhook:", GOOGLE_SHEET_WEBHOOK);
+        console.log("[SHEETS] Lead data being sent:", {
+          name: data.name,
+          phone: data.phone,
+          city: data.city,
+          selectedSymptoms: data.selectedSymptoms.join(", "),
+          submittedAt: data.submittedAt,
+          source: data.source,
+        });
+
         const response = await fetch(GOOGLE_SHEET_WEBHOOK, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -84,7 +94,17 @@ export const submitLead = createServerFn({ method: "POST" })
           }),
         });
 
-        const resData: any = await response.json();
+        console.log("[SHEETS] Webhook HTTP Status:", response.status);
+        const resText = await response.text();
+        console.log("[SHEETS] Webhook response body:", resText);
+
+        let resData: any = {};
+        try {
+          resData = JSON.parse(resText);
+        } catch (err) {
+          console.warn("[SHEETS] Failed to parse response as JSON. This might happen if the Web App URL is incorrect or not deployed for 'Anyone'.");
+        }
+
         if (resData && (resData.status === "duplicate" || resData.duplicate)) {
           console.log(`[DUPLICATE SHEETS] Phone ${phone} detected as duplicate by Google Sheets Webhook`);
           return {
@@ -93,8 +113,12 @@ export const submitLead = createServerFn({ method: "POST" })
             message: "you already submitted the form our representative will call you in a while.",
           };
         }
+
+        if (resData && resData.status === "error") {
+          console.error("[SHEETS] Google Apps Script error:", resData.message);
+        }
       } catch (error) {
-        console.error("Error sending to Google Sheet:", error);
+        console.error("[SHEETS] Network/Fetch Error sending to Google Sheet:", error);
       }
     } else {
       console.warn("GOOGLE_SHEET_WEBHOOK is not set in any environment");
